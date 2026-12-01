@@ -53,6 +53,10 @@ export default async function CheckInPage() {
                 <span>Ballroom doors open at <span className="text-white font-medium">11:30am</span>. Until then, please head to the cocktail reception area for some food and drinks.</span>
               </li>
               <li className="flex gap-3">
+                <span aria-hidden>🪑</span>
+                <span>Please be seated by <span className="text-white font-medium">12pm</span>.</span>
+              </li>
+              <li className="flex gap-3">
                 <span aria-hidden>🗺️</span>
                 <span>A seating plan in the cocktail reception area will help you find your table.</span>
               </li>
