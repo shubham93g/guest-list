@@ -21,8 +21,8 @@ export const CAMPAIGNS = {
     tab: 'WA_indian_reminder',
     language: 'en',
     templates: {
-      attending_both: 'indian_reminder',
-      attending_4th: 'indian_reminder',
+      attending_both: 'indian_v2_reminder',
+      attending_4th: 'indian_v2_reminder',
     },
   },
   // Sent on 4th December, the day before the reception (Saturday 5th).
