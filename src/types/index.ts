@@ -55,3 +55,10 @@ export interface WeddingEvent {
   datetimeISO: string;
   durationHours: number;
 }
+
+export interface SeatingCheckIn {
+  name: string;
+  guestCount: number;
+  table: string;
+  alreadyCheckedIn: boolean;
+}

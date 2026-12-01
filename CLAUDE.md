@@ -33,9 +33,10 @@ There is no test suite yet. Validate API routes with curl (see Testing section b
 - `/goyal` — Public save-the-date hero with Goyal family branding; shows both events
 - `/reception` — Public save-the-date hero showing only the reception (Dec 5th) event; RSVP button links to `/login?mode=reception`
 - `/faq` — Public standalone FAQ page with the same landing layout (hero videos, `NavMenu`, `HeroSection`, `EventSection` venue & date cards) and the shared `FAQSection`; `?mode=reception` shows only the reception event and its FAQs, anything else shows both days. Not linked from other pages — shared as a direct URL. `FAQSection` shows a General group (RSVP update link via `inviteHref(mode)`) followed by one group per day; reception mode shows only the Dec 5th day group.
-- `/login` — Phone entry + OTP flow (Server Component wrapper → `LoginPage` Client Component, 2-step state machine); accepts optional `?mode=` query param (`reception` or `flights`) that is threaded through the login flow and determines the post-auth redirect (`postLoginHref` in `constants.ts`) — `reception` redirects to `/invite?mode=reception`, `flights` redirects to `/flights`, anything else redirects to `/invite`
+- `/login` — Phone entry + OTP flow (Server Component wrapper → `LoginPage` Client Component, 2-step state machine); accepts optional `?mode=` query param (`reception`, `flights` or `checkin`) that is threaded through the login flow and determines the post-auth redirect (`postLoginHref` in `constants.ts`) — `reception` redirects to `/invite?mode=reception`, `flights` redirects to `/flights`, `checkin` redirects to `/checkin`, anything else redirects to `/invite`
 - `/invite` — Personalized save-the-date + RSVP form (Server Component, protected); accepts optional `?mode=reception` to show a reception-only view (single event section, two RSVP options). Guests with status `attending_both` always see the full form regardless of mode.
 - `/flights` — Flight-details form for hotel check-in/check-out coordination (Server Component, protected); no RSVP-status gating, standalone URL (no link from `/invite`). Reads/writes the `Flights` sheet tab, copying `name`/`country_code`/`phone` from `Guests`. Includes a mandatory email field, pre-filled from and written back to `Guests!email` — the same field the (optional) RSVP email uses, not a separate column on `Flights`.
+- `/checkin` — Venue check-in (Server Component, protected), reached by scanning a QR code at the reception; standalone URL (no link from other pages). Rendering the page looks the guest up in the `Seating` tab by phone, shows their `table_no_5th` and `guest_count`, writes `yes` to `checked_in` (skipped if already `yes`), and shows venue notes (ballroom doors open at 11:30am with food and drinks in the cocktail reception area until then, seating plan in the cocktail reception area, buffet lunch with standing tables, registration table for parking coupons or questions). Guests with no `Seating` row or no table — or any Sheets error — are sent to the registration table instead, and nothing is written.
 - `/logout` — GET: handled by middleware — clears session cookie and redirects to `/`
 - `/api/auth/login-id` — POST: check allowlist → send OTP via Twilio Verify (channel set by `OTP_CHANNEL`); if `OTP_CHANNEL=skip`, issues session immediately
 - `/api/auth/pre-login-id` — GET: warms the Sheets phone cache before the user submits their phone number
@@ -47,10 +48,11 @@ There is no test suite yet. Validate API routes with curl (see Testing section b
 - `/logout` — clears session cookie, redirects to `/`
 - `/invite` — redirects to `/login` if no valid JWT
 - `/flights` — redirects to `/login?mode=flights` if no valid JWT
-- `/login` — redirects to `/invite`, `/invite?mode=reception`, or `/flights` (via `postLoginHref`, based on the `mode` param) if a valid JWT exists
+- `/checkin` — redirects to `/login?mode=checkin` if no valid JWT
+- `/login` — redirects to `/invite`, `/invite?mode=reception`, `/flights`, or `/checkin` (via `postLoginHref`, based on the `mode` param) if a valid JWT exists
 
-**`mode` query param (`reception` | `flights`):**
-`mode` is the general "where should login send the guest, and how should `/invite` render" signal, built via `loginHref(mode)` / `postLoginHref(mode)` in `constants.ts`. `mode=reception` is a display-only toggle on `/invite` — no changes to the JWT, session, or Sheets schema; it hides the Indian Wedding (Dec 4th) event section and the `attending_both` RSVP option (`FAQSection` and `RSVPForm` both accept a `mode?: 'reception'` prop). `mode=flights` has no display effect — it only changes the post-login redirect target to `/flights`. Hero variants (including `faq` / `faqReception` for `/faq`) are configured in `src/config/heroVariants.ts`.
+**`mode` query param (`reception` | `flights` | `checkin`):**
+`mode` is the general "where should login send the guest, and how should `/invite` render" signal, built via `loginHref(mode)` / `postLoginHref(mode)` in `constants.ts`. `mode=reception` is a display-only toggle on `/invite` — no changes to the JWT, session, or Sheets schema; it hides the Indian Wedding (Dec 4th) event section and the `attending_both` RSVP option (`FAQSection` and `RSVPForm` both accept a `mode?: 'reception'` prop). `mode=flights` and `mode=checkin` have no display effect — they only change the post-login redirect target to `/flights` / `/checkin`. Hero variants (including `faq` / `faqReception` for `/faq`) are configured in `src/config/heroVariants.ts`.
 
 ## Key Files
 
@@ -67,11 +69,11 @@ There is no test suite yet. Validate API routes with curl (see Testing section b
 | `scripts/whatsapp-setup.mjs` | Local script: one-off WhatsApp Cloud API number onboarding (status / verify / register) and single test sends — run via `npm run whatsapp-setup -- <command>`. |
 | `scripts/whatsapp-campaigns.mjs` | WhatsApp campaign config: per campaign, its Sheets tab, language, and `rsvp_status` → Meta template map. Add an entry here to run a new campaign. |
 | `scripts/whatsapp-messages.mjs` | Local script: `prepare` / `send` / `retry` a campaign against its tab (see WhatsApp campaign tabs below) — run via `npm run whatsapp-messages -- <command> <campaign> [--dry-run]`. Imports `constants.ts` directly via Node's TypeScript type stripping. |
-| `src/types/index.ts` | Shared TypeScript types (Guest, EventDetails, RSVPData, SessionPayload, FlightData, FlightDetails). |
+| `src/types/index.ts` | Shared TypeScript types (Guest, EventDetails, RSVPData, SessionPayload, FlightData, FlightDetails, SeatingCheckIn). |
 
 ## Google Sheets Structure
 
-Two app tabs (plus one tab per WhatsApp campaign, see below), all with a header in row 1, frozen.
+Three app tabs (plus one tab per WhatsApp campaign, see below), all with a header in row 1, frozen.
 
 ### `Guests`
 
@@ -108,6 +110,16 @@ Not pre-seeded by the admin — rows only exist once a guest submits via `/fligh
 | J | `departure_flight_number` | |
 | K | `message` | Optional free-text travel notes |
 | L | `submitted_at` | ISO 8601 timestamp |
+
+### `Seating`
+
+Maintained by hand by the admin — one row per invite, same `name` / `country_code` / `phone` as `Guests` (rows may be reordered freely). The app only reads it and writes `checked_in`, from `/checkin` (`checkInGuest` in `sheets.ts`). Phones are compared digits-only (hand-pasted values can contain spaces or invisible Unicode marks) and the tab is always read live, never cached. Before writing, the header row is checked against `SEATING_HEADERS` in `constants.ts`; on a mismatch check-in fails and the guest is sent to the registration table.
+
+| Col | Name | Notes |
+|-----|------|-------|
+| A–G | `name`, `country_code`, `phone`, `email`, `rsvp_status`, `guest_count`, `plus_one_names` | Copied from `Guests` by the admin |
+| H | `table_no_5th` | Reception table, free text (e.g. `12`, `VIP1`, `VIP1 & 9`). Blank = no seat; the guest is sent to the registration table and nothing is written |
+| I | `checked_in` | `yes` once the guest checks in via `/checkin` |
 
 ### WhatsApp campaign tabs
 
@@ -245,7 +257,7 @@ Always use `-crf 28`. Omitting it preserves the source bitrate, which can be 3�
 
 - **sheets.ts auth client**: `authClient` is a module-level singleton (persists across warm Vercel invocations so the internal OAuth token cache is reused). `getSheetsClient()` is a thin factory that wraps it per-call.
 - **Manual scripts are read-only on `Guests`**: anything in `scripts/` (or any other local/one-off tooling) may read the `Guests` tab but must **never** write to it — no `update`, `append`, `batchUpdate`, `clear`, or formatting changes. `Guests` is written only by the app's API routes (`updateGuestRSVP` / `updateGuestEmail` in `sheets.ts`). Scripts that need to store data write to their own dedicated tab (e.g. WhatsApp campaign tabs), and should refuse to run if configured to target an app tab — see the guard in `scripts/whatsapp-messages.mjs`.
-- **Column index map**: `GUEST_COLS` (and `FLIGHT_COLS` for the `Flights` tab, `MESSAGE_COLS` for WhatsApp campaign tabs) in `constants.ts` is the single source of truth for column positions. If a column is added to a Sheet tab, update only this file.
+- **Column index map**: `GUEST_COLS` (and `FLIGHT_COLS` for the `Flights` tab, `SEATING_COLS` for the `Seating` tab, `MESSAGE_COLS` for WhatsApp campaign tabs) in `constants.ts` is the single source of truth for column positions. If a column is added to a Sheet tab, update only this file.
 - **Max party size**: `MAX_GUEST_COUNT` in `constants.ts` is the single source of truth for the guest count cap, enforced in both the RSVP form UI (`RSVPForm.tsx`) and the submit API's zod schema (`api/rsvp/submit/route.ts`).
 - **API responses never expose** internal data: `login-otp` only returns `{ success: true }`, RSVP data is written server-side from the JWT session.
 - **shadcn/ui components** live in `src/components/ui/` (auto-generated by `npx shadcn add`).
