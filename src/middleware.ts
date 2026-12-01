@@ -3,12 +3,13 @@
 // or API route executes), so jwt.ts must stay Edge-compatible (no Node.js-only APIs).
 //
 // Auth routing rules:
-//   /login   + valid session → redirect to /invite or /flights, based on mode (see postLoginHref)
+//   /login   + valid session → redirect to /invite, /flights or /checkin, based on mode (see postLoginHref)
 //   /invite  + no session    → redirect to /login  (or /login?mode=reception if mode param present)
 //   /flights + no session    → redirect to /login?mode=flights
+//   /checkin + no session    → redirect to /login?mode=checkin
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyJWT } from '@/lib/jwt';
-import { SESSION_COOKIE, INVITE_MODE_PARAM, FLIGHTS_MODE, loginHref, postLoginHref } from '@/lib/constants';
+import { SESSION_COOKIE, INVITE_MODE_PARAM, FLIGHTS_MODE, CHECKIN_MODE, loginHref, postLoginHref } from '@/lib/constants';
 
 export async function middleware(req: NextRequest) {
   const token = req.cookies.get(SESSION_COOKIE)?.value;
@@ -35,9 +36,13 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL(loginHref(FLIGHTS_MODE), req.url));
   }
 
+  if (pathname === '/checkin' && !session) {
+    return NextResponse.redirect(new URL(loginHref(CHECKIN_MODE), req.url));
+  }
+
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ['/invite', '/login', '/logout', '/flights'],
+  matcher: ['/invite', '/login', '/logout', '/flights', '/checkin'],
 };

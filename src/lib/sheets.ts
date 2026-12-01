@@ -1,7 +1,7 @@
 import { google } from 'googleapis';
 import { unstable_cache } from 'next/cache';
-import { SHEET_ID, SHEETS, GUEST_COLS, FLIGHT_COLS, RSVP_STATUS } from './constants';
-import type { FlightData, FlightDetails, Guest, ISOTimestamp, RSVPData } from '@/types';
+import { SHEET_ID, SHEETS, GUEST_COLS, FLIGHT_COLS, SEATING_COLS, SEATING_HEADERS, RSVP_STATUS } from './constants';
+import type { FlightData, FlightDetails, Guest, ISOTimestamp, RSVPData, SeatingCheckIn } from '@/types';
 
 // Module-level singleton — persists across warm Vercel invocations so the
 // internal OAuth token cache is reused rather than re-fetched each call.
@@ -271,4 +271,74 @@ export async function upsertFlightDetails(
     insertDataOption: 'INSERT_ROWS',
     requestBody: { values },
   });
+}
+
+// The Seating tab is maintained by hand (rows get reordered, phones are pasted
+// with stray spaces or invisible Unicode marks), so phones are compared
+// digits-only and the tab is always read live — no cached row map that could
+// point at the wrong row after a re-sort.
+function digitsOnly(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
+// 0-indexed column → A1 letter (single letters are enough for this tab).
+function colLetter(col: number): string {
+  return String.fromCharCode(65 + col);
+}
+
+const SEATING_LAST_COL = colLetter(Math.max(...Object.values(SEATING_COLS)));
+
+function assertSeatingHeader(header: string[] | undefined): void {
+  for (const [key, col] of Object.entries(SEATING_COLS)) {
+    const expected = SEATING_HEADERS[key as keyof typeof SEATING_COLS];
+    const actual = (header?.[col] ?? '').trim();
+    if (actual !== expected) {
+      throw new Error(`[sheets] Seating header mismatch at column ${col}: expected "${expected}", found "${actual}"`);
+    }
+  }
+}
+
+// Looks up the guest's seat and marks them checked in (col CHECKED_IN = "yes").
+// Returns null when the guest has no row or no table assigned — nothing is
+// written in that case. Idempotent: an already checked-in guest is not rewritten.
+export async function checkInGuest(phone: string): Promise<SeatingCheckIn | null> {
+  const target = digitsOnly(phone);
+  const sheets = await getSheetsClient();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: SHEET_ID,
+    range: `${SHEETS.SEATING}!A1:${SEATING_LAST_COL}`,
+  });
+  const rows = (res.data.values as string[][] | undefined) ?? [];
+  assertSeatingHeader(rows[0]);
+
+  const index = rows.findIndex((r, i) =>
+    i > 0 && digitsOnly((r[SEATING_COLS.COUNTRY_CODE] ?? '') + (r[SEATING_COLS.PHONE] ?? '')) === target
+  );
+  if (index === -1) {
+    return null;
+  }
+
+  const row = rows[index];
+  const table = (row[SEATING_COLS.TABLE_NO_5TH] ?? '').trim();
+  if (!table) {
+    return null;
+  }
+
+  const alreadyCheckedIn = (row[SEATING_COLS.CHECKED_IN] ?? '').trim().toLowerCase() === 'yes';
+  if (!alreadyCheckedIn) {
+    const cell = `${colLetter(SEATING_COLS.CHECKED_IN)}${index + 1}`; // +1: rows[0] is sheet row 1
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SHEET_ID,
+      range: `${SHEETS.SEATING}!${cell}:${cell}`,
+      valueInputOption: 'RAW',
+      requestBody: { values: [['yes']] },
+    });
+  }
+
+  return {
+    name: row[SEATING_COLS.NAME] ?? '',
+    guestCount: parseInt(row[SEATING_COLS.GUEST_COUNT] ?? '1', 10) || 1,
+    table,
+    alreadyCheckedIn,
+  };
 }
