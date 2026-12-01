@@ -16,12 +16,22 @@ export const CAMPAIGNS = {
       attending_5th: 'wedding_reminder_reception',
     },
   },
-  test: {
-    tab: 'WA_TEST_1',
+  // Sent on 3rd December, the day before the Indian wedding (Friday 4th).
+  indian_reminder: {
+    tab: 'WA_indian_reminder',
     language: 'en',
     templates: {
-      attending_both: 'wedding_reminder_both_v2',
-      attending_5th: 'wedding_reminder_reception',
+      attending_both: 'indian_reminder',
+      attending_4th: 'indian_reminder',
+    },
+  },
+  // Sent on 4th December, the day before the reception (Saturday 5th).
+  reception_reminder: {
+    tab: 'WA_reception_reminder',
+    language: 'en',
+    templates: {
+      attending_both: 'reception_reminder',
+      attending_5th: 'reception_reminder',
     },
   },
 };
