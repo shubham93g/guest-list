@@ -109,7 +109,7 @@ Guests can be sent WhatsApp messages (e.g. a "less than a month to go" reminder)
    npm run whatsapp-setup -- status
    ```
    If it's `PENDING`, run `npm run whatsapp-setup -- register` (requires the WhatsApp Business Account to have passed Meta's review).
-3. Create the templates in [WhatsApp Manager → Message templates](https://business.facebook.com/wa/manage/message-templates/) and wait until they show **Active**. Templates take one body variable, `{{1}}`, which is filled with the guest's name.
+3. Create the templates in [WhatsApp Manager → Message templates](https://business.facebook.com/wa/manage/message-templates/) and wait until they show **Active**. Templates take one body variable, `{{1}}`, which is filled with the guest's name — or none at all, if the campaign sets `greeting: false`.
 
 To send one template to a single number as a test:
 ```bash
@@ -195,7 +195,7 @@ Resends only rows with `status = failed`. Running `send` again is also safe — 
 | Error | Fix |
 |---|---|
 | `132001` template does not exist | Template name or `language` doesn't match an **Active** template in WhatsApp Manager |
-| `132000` parameter mismatch | The template has a different number of variables than `{{1}}` |
+| `132000` parameter mismatch | The template's variables don't match the campaign: it should have exactly one `{{1}}`, or none if the campaign sets `greeting: false` |
 | `131026` / `131047` | Number can't receive the message (not on WhatsApp, or outside the 24-hour reply window for non-template messages) |
 | `131048` / `130429` | Rate or spam limit hit — wait, then `retry` |
 | `190` | Access token expired or invalid — generate a new System User token |

@@ -211,6 +211,7 @@ async function prepare(campaign, { dryRun }) {
   console.log(`\nWrote ${rows.length} row(s) to ${campaign.tab}`);
 }
 
+// name fills the template's {{1}}; pass null for templates with no variables.
 async function sendTemplate(to, template, language, name) {
   try {
     const res = await fetch(`${GRAPH_API}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
@@ -226,7 +227,9 @@ async function sendTemplate(to, template, language, name) {
         template: {
           name: template,
           language: { code: language },
-          components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
+          ...(name === null
+            ? {}
+            : { components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }] }),
         },
       }),
     });
@@ -249,6 +252,8 @@ async function confirm(question) {
 }
 
 async function send(campaign, { dryRun, failedOnly }) {
+  // Campaigns whose templates have no variables set `greeting: false`.
+  const nameFor = (row) => (campaign.greeting === false ? null : greetingName(row));
   if (!process.env.WHATSAPP_ACCESS_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID) {
     console.error('Set WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID in .env.local');
     process.exit(1);
@@ -277,7 +282,8 @@ async function send(campaign, { dryRun, failedOnly }) {
 
   for (const { row } of targets) {
     const previous = row[MESSAGE_COLS.STATUS] ? ` (was ${row[MESSAGE_COLS.STATUS]})` : '';
-    console.log(`  ${rowPhone(row)}  ${row[MESSAGE_COLS.TEMPLATE]}  "${greetingName(row)}"${previous}`);
+    const name = nameFor(row);
+    console.log(`  ${rowPhone(row)}  ${row[MESSAGE_COLS.TEMPLATE]}  ${name === null ? '(no variables)' : `"${name}"`}${previous}`);
   }
   console.log(`\n${targets.length} message(s) to send`);
   if (targets.length > DAILY_LIMIT) {
@@ -312,7 +318,7 @@ async function send(campaign, { dryRun, failedOnly }) {
   try {
     for (const { row, sheetRow } of targets) {
       const to = rowPhone(row);
-      const { messageId, error } = await sendTemplate(to, row[MESSAGE_COLS.TEMPLATE].trim(), campaign.language, greetingName(row));
+      const { messageId, error } = await sendTemplate(to, row[MESSAGE_COLS.TEMPLATE].trim(), campaign.language, nameFor(row));
       if (error) {
         failed++;
         console.log(`  ✗ ${to}  ${error}`);
